@@ -1,16 +1,23 @@
-import json
 import logging
 from collections.abc import AsyncGenerator, Callable, Generator
 from datetime import datetime, timezone
 from os.path import exists
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 
 import aiohttp
 from aiocache.base import BaseCache
 from fastapi import Request
 from healthcheck import HealthcheckCallbackResponse, HealthcheckStatus
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer
+from pydantic import (
+    AnyUrl,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+)
 from pydantic.types import AwareDatetime
+from pydantic_xml import BaseXmlModel, element, wrapped
 
 from ..cache import get_cache
 from ..singleton import get, request_var
@@ -18,7 +25,7 @@ from .abc import ImdbId, ITorrent, MovieProvider, ProviderSource, TmdbId
 
 logger = logging.getLogger(__name__)
 fmt = "%Y%m%dT%H%M%S"
-url = "http://luna-leederville.3cx.com.au:4025/VenueSchedule.json"
+url = "https://luna-scraper.mel.pipelabs.cloud/"
 LUNA_SCHEDULE = 'luna-schedule'
 
 
@@ -29,12 +36,20 @@ def mk(prefix: str) -> Callable[[str], str]:
     return to_title
 
 
-class Base(BaseModel):
+class Base(BaseXmlModel):
     model_config = ConfigDict(
         alias_generator=mk(''),
-        validate_by_name=True,
+        validate_by_name=False,
         validate_by_alias=True,
+        extra='forbid',
     )
+
+
+WeirdDateTime = Annotated[
+    AwareDatetime,
+    BeforeValidator(lambda x: datetime.strptime(x, fmt).astimezone(tz=timezone.utc)),
+    PlainSerializer(lambda x: x.strftime(fmt)),
+]
 
 
 class Movie(Base):
@@ -45,23 +60,25 @@ class Movie(Base):
     imdb_id: Annotated[ImdbId | None, Field(alias='Movie_IMDB_ID')]
     tmdb_id: Annotated[TmdbId | None, Field(alias='Movie_TMDb_ID')]
 
-    url: Annotated[str, Field(alias='Movie_URL')]
+    url: Annotated[AnyUrl, Field(alias='Movie_URL')]
     code: str
 
-
-WeirdDateTime = Annotated[
-    AwareDatetime,
-    BeforeValidator(lambda x: datetime.strptime(x, fmt).astimezone(tz=timezone.utc)),
-    PlainSerializer(lambda x: x.strftime(fmt)),
-]
+    synopsis: str
+    index: int
+    reference_number: int
+    genre: str
+    memo_title: str
+    distributor_code: str
+    release_date: WeirdDateTime
+    abbreviation: str
 
 
 class Session(Base):
     model_config = ConfigDict(
         alias_generator=mk("Session_"),
     )
-    index: int
-    movie_code: str
+    index: int = element()
+    movie_code: str = element(tag='Movie_Code')
     url: Annotated[str, Field(alias='Session_URL')]
     date_time: WeirdDateTime
     end_time: WeirdDateTime
@@ -72,11 +89,72 @@ class Schedule(Base):
     movies: list[Movie]
 
 
-async def get_raw() -> dict:
-    async with aiohttp.ClientSession() as session:
-        async with session.get(url) as response:
-            response.raise_for_status()
-            return await response.json(content_type=None, encoding='utf-16-le')
+type HttpRequestStr = str
+
+
+class ScrapeEndpoints(BaseModel):
+    status: HttpRequestStr
+    refresh: HttpRequestStr
+    feeds: list[HttpRequestStr]
+
+
+class ScrapeBase(BaseModel):
+    error: Literal['Not found']
+    endpoints: ScrapeEndpoints
+
+
+class Header(BaseXmlModel):
+    model_config = ConfigDict(
+        alias_generator=mk("Header_"),
+    )
+
+
+class Rating(BaseXmlModel):
+    model_config = ConfigDict(
+        alias_generator=mk("Rating_"),
+    )
+    index: int = element()
+    name: str = element()
+    code: str = element()
+
+
+class Ratings(BaseXmlModel):
+    model_config = ConfigDict(
+        alias_generator=mk("Ratings_"),
+    )
+    ratings: list[Rating]
+
+
+class VenueWebData(BaseXmlModel):
+    header: Header = element(tag='Header')
+    ratings: list[Rating] = wrapped(
+        'Ratings',
+        element(tag='Rating', default_factory=list),
+    )
+    movies: list[Movie] = wrapped(
+        'MovieList',
+        element(tag='Movie', default_factory=list),
+    )
+    sessions: list[Session] = wrapped(
+        'SessionList',
+        element(tag='Session', default_factory=list),
+    )
+
+
+async def get_feed(session: aiohttp.ClientSession, endpoint: str) -> VenueWebData:
+    method, url = endpoint.split(' ', 1)
+    async with session.request(method, url) as response:
+        response.raise_for_status()
+        return VenueWebData.from_xml(await response.content.read())
+
+
+async def get_raw() -> VenueWebData:
+    async with aiohttp.ClientSession(base_url=url) as session:
+        async with session.get('') as response:
+            res = ScrapeBase.model_validate(await response.json())
+            for endpoint in res.endpoints.feeds[1:]:
+                return await get_feed(session, endpoint)
+    raise RuntimeError("No feeds found")
 
 
 async def get_venue_schedule() -> Schedule:
@@ -137,7 +215,7 @@ class LunaProvider(MovieProvider):
             HealthcheckStatus.PASS,
             {  # type: ignore[arg-type]
                 'cache_present': await cache.exists(LUNA_SCHEDULE)
-            },
+            },  # ty: ignore[invalid-argument-type]
         )
 
 
@@ -157,7 +235,7 @@ async def main() -> None:
         raw_schedule = await get_raw()
 
         with open(filename, 'w') as f:
-            json.dump(raw_schedule, f, indent=2)
+            f.write(raw_schedule.model_dump_json(indent=2))
 
 
 if __name__ == "__main__":
