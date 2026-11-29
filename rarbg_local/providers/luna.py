@@ -14,6 +14,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    NaiveDatetime,
     PlainSerializer,
 )
 from pydantic.types import AwareDatetime
@@ -56,21 +57,21 @@ class Movie(Base):
     model_config = ConfigDict(
         alias_generator=mk("Movie_"),
     )
-    name: str
-    imdb_id: Annotated[ImdbId | None, Field(alias='Movie_IMDB_ID')]
-    tmdb_id: Annotated[TmdbId | None, Field(alias='Movie_TMDb_ID')]
-
-    url: Annotated[AnyUrl, Field(alias='Movie_URL')]
-    code: str
-
-    synopsis: str
-    index: int
-    reference_number: int
-    genre: str
-    memo_title: str
-    distributor_code: str
-    release_date: WeirdDateTime
-    abbreviation: str
+    index: int = element()
+    rating_code: str = element()
+    name: str = element()
+    abbreviation: str = element()
+    code: str = element()
+    distributor_code: str = element()
+    length: int = element()
+    synopsis: str = element()
+    release_date: NaiveDatetime = element()
+    memo_title: str = element()
+    reference_number: int = element()
+    genre: str = element()
+    imdb_id: ImdbId | None = element('Movie_IMDB_ID')
+    tmdb_id: TmdbId | None = element('Movie_TMDb_ID')
+    url: AnyUrl = element('Movie_URL')
 
 
 class Session(Base):
