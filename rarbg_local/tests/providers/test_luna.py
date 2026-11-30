@@ -58,6 +58,6 @@ class Root(BaseXmlModel):
 )
 def test_luna_provider(xml: str, request: FixtureRequest, snapshot: Snapshot) -> None:
     snapshot.assert_match(
-        Root.from_xml(xml).model_dump_json(indent=2),
+        Root.from_xml(xml).model_dump_json(indent=2, exclude_unset=True),
         'luna.json',
     )
