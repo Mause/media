@@ -1,4 +1,5 @@
 import logging
+from asyncio import as_completed
 from collections.abc import AsyncGenerator, Callable, Generator
 from datetime import datetime, timezone
 from os.path import exists
@@ -16,6 +17,7 @@ from pydantic import (
     Field,
     NaiveDatetime,
     PlainSerializer,
+    TypeAdapter,
 )
 from pydantic.types import AwareDatetime
 from pydantic_xml import BaseXmlModel, element, wrapped
@@ -147,16 +149,23 @@ async def get_feed(session: aiohttp.ClientSession, endpoint: str) -> VenueWebDat
     method, url = endpoint.split(' ', 1)
     async with session.request(method, url) as response:
         response.raise_for_status()
-        return VenueWebData.from_xml(await response.content.read())
+        xml = await response.content.read()
+        return VenueWebData.from_xml(xml)
 
 
-async def get_raw() -> VenueWebData:
-    async with aiohttp.ClientSession(base_url=url) as session:
-        async with session.get('') as response:
-            res = ScrapeBase.model_validate(await response.json())
-            for endpoint in res.endpoints.feeds[1:]:
-                return await get_feed(session, endpoint)
-    raise RuntimeError("No feeds found")
+async def get_raw() -> AsyncGenerator[VenueWebData]:
+    async with (
+        aiohttp.ClientSession(base_url=url) as session,
+        session.get('') as response,
+    ):
+        res_endpoints = ScrapeBase.model_validate(await response.json())
+        for res in as_completed(
+            get_feed(session, endpoint) for endpoint in res_endpoints.endpoints.feeds
+        ):
+            try:
+                yield await res
+            except Exception as e:
+                logger.exception("Error fetching feed: %s", e)
 
 
 async def get_venue_schedule() -> Schedule:
@@ -170,7 +179,7 @@ async def get_venue_schedule() -> Schedule:
     if luna:
         return Schedule.model_validate(luna)
 
-    luna = await get_raw()
+    luna = [a async for a in get_raw()]
     await cache.set(LUNA_SCHEDULE, luna, ttl=360)
     return Schedule.model_validate(luna)
 
@@ -234,10 +243,10 @@ async def main() -> None:
                 logger.info('Luna: %s', torrent)
 
     else:
-        raw_schedule = await get_raw()
+        raw_schedule = [a async for a in get_raw()]
 
-        with open(filename, 'w') as f:
-            f.write(raw_schedule.model_dump_json(indent=2))
+        with open(filename, 'wb') as f:
+            f.write(TypeAdapter(list[VenueWebData]).dump_json(raw_schedule, indent=2))
 
 
 if __name__ == "__main__":
