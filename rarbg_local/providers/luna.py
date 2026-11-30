@@ -64,13 +64,14 @@ class Movie(Base):
     code: str = element()
     distributor_code: str = element()
     length: int = element()
-    synopsis: str = element()
-    release_date: NaiveDatetime = element()
+    synopsis: str | None = element(nillable=True, default=None)
+    release_date: NaiveDatetime | None = element(nillable=True, default=None)
     memo_title: str = element()
     reference_number: int = element()
     genre: str = element()
-    imdb_id: ImdbId | None = element('Movie_IMDB_ID')
-    tmdb_id: TmdbId | None = element('Movie_TMDb_ID')
+    print_type: str | None = element(nillable=True, default=None)
+    imdb_id: ImdbId | None = element('Movie_IMDB_ID', nillable=True, default=None)
+    tmdb_id: TmdbId | None = element('Movie_TMDb_ID', nillable=True, default=None)
     url: AnyUrl = element('Movie_URL')
 
 
