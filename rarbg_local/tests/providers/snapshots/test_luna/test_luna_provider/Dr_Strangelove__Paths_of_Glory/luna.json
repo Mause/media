@@ -11,10 +11,15 @@
     "release_date": null,
     "memo_title": "Dr Strangelove + Paths of Glory",
     "reference_number": 2065,
+    "number_of_prints": null,
     "genre": "Double Features",
     "print_type": "11",
+    "festival_code": null,
+    "numero_code": null,
+    "on_sale_date_time": null,
     "imdb_id": null,
     "tmdb_id": null,
+    "suppress_results": null,
     "url": "https://www.movietkts.com.au/Luna-Leederville/DRSTRANGE"
   }
 }

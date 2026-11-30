@@ -65,15 +65,22 @@ class Movie(Base):
     abbreviation: str = element()
     code: str = element()
     distributor_code: str = element()
-    length: int = element()
+    length: int | None = element(nillable=True, default=None)
     synopsis: str | None = element(nillable=True, default=None)
     release_date: NaiveDatetime | None = element(nillable=True, default=None)
     memo_title: str = element()
     reference_number: int = element()
-    genre: str = element()
+    number_of_prints: int | None = element(nillable=True, default=None)
+    genre: str | None = element(nillable=True, default=None)
     print_type: str | None = element(nillable=True, default=None)
-    imdb_id: ImdbId | None = element('Movie_IMDB_ID', nillable=True, default=None)
+    festival_code: str | None = element(nillable=True, default=None)
+    numero_code: str | None = element(nillable=True, default=None)
+    on_sale_date_time: NaiveDatetime | None = element(nillable=True, default=None)
+    imdb_id: Literal['null'] | ImdbId | None = element(
+        'Movie_IMDB_ID', nillable=True, default=None
+    )
     tmdb_id: TmdbId | None = element('Movie_TMDb_ID', nillable=True, default=None)
+    suppress_results: int | None = element(nillable=True, default=None)
     url: AnyUrl = element('Movie_URL')
 
 

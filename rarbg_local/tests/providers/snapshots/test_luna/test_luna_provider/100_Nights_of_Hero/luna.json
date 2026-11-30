@@ -11,10 +11,15 @@
     "release_date": "2025-12-05T06:00:00",
     "memo_title": "100 Nights of Hero",
     "reference_number": 3093,
+    "number_of_prints": null,
     "genre": "New Release",
     "print_type": null,
+    "festival_code": null,
+    "numero_code": null,
+    "on_sale_date_time": null,
     "imdb_id": "tt33350512",
     "tmdb_id": 1354518,
+    "suppress_results": null,
     "url": "https://www.movietkts.com.au/Luna-Leederville/100NIGHTSH"
   }
 }
